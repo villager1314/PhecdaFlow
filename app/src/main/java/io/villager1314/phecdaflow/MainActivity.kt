@@ -29,9 +29,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private object Probe {
+    external fun test(device: String, op: Int, format: Int): String
     external fun scan(): String
     fun read(): String = try {
         System.loadLibrary("phecda")
@@ -72,6 +74,16 @@ private fun Dashboard() {
         result = withContext(Dispatchers.IO) { Probe.read() }
     }
     val device = "${Build.MANUFACTURER} ${Build.MODEL}\n${Build.SOC_MANUFACTURER} · ${Build.SOC_MODEL}\nAndroid ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}\n$memory"
+    val scope = rememberCoroutineScope()
+    val targets = remember(result) {
+        result.orEmpty().lines().filter { it.startsWith("Accelerator  /  ") }
+            .map { it.removePrefix("Accelerator  /  ") }.distinct()
+    }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var stop by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("尚未测试") }
+    var report by remember { mutableStateOf("") }
     val pages = listOf("概览" to Icons.Default.Home, "诊断" to Icons.Default.Info)
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val wide = maxWidth >= 720.dp
@@ -88,7 +100,7 @@ private fun Dashboard() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(androidx.compose.ui.res.stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
-                        Text("v0.1.0", color = muted)
+                        Text("v0.2.0", color = muted)
                     }
                     val data = result
                     if (page == 0) {
@@ -101,30 +113,95 @@ private fun Dashboard() {
                         }
                         if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Panel("当前设备", device, Modifier.weight(1f))
-                            Panel("计算后端", "$summary\n推理尚未验证", Modifier.weight(1f)) {
+                            Panel("计算后端", "$summary\n$status", Modifier.weight(1f)) {
                                 TextButton({ page = 1 }) { Text("查看驱动详情  →") }
                             }
                         } else {
                             Panel("当前设备", device)
-                            Panel("计算后端", "$summary\n推理尚未验证") {
+                            Panel("计算后端", "$summary\n$status") {
                                 TextButton({ page = 1 }) { Text("查看驱动详情  →") }
                             }
                         }
                     } else {
+                        Panel("指定设备推理", status) {
+                            Text("每个接口 27 项 · FP32 / FP16 / INT8", color = muted)
+                            Row(Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected == null, { selected = null }, { Text("全部") }, enabled = !busy)
+                                targets.forEach { name ->
+                                    FilterChip(selected == name, { selected = name }, { Text(name) }, enabled = !busy)
+                                }
+                            }
+                            if (busy) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                                OutlinedButton({ stop = true }, enabled = !stop) {
+                                    Text(if (stop) "当前项完成后停止" else "停止测试")
+                                }
+                            } else {
+                                Button(enabled = targets.isNotEmpty(), onClick = {
+                                    val devices = targets.filter { selected == null || selected == it }
+                                    val operations = listOf("ADD", "MUL", "CONV_2D", "FULLY_CONNECTED",
+                                        "BATCH_MATMUL", "SOFTMAX", "RESHAPE", "TRANSPOSE", "LOGISTIC")
+                                    val formats = listOf("FP32", "FP16", "INT8")
+                                    val total = devices.size * operations.size * formats.size
+                                    busy = true
+                                    stop = false
+                                    report = "NNAPI single-device | times in ms | avg5 excludes first run"
+                                    scope.launch {
+                                        var done = 0
+                                        var passed = 0
+                                        var unsupported = 0
+                                        try {
+                                            cases@ for (name in devices) {
+                                                report += "\n\n[$name]"
+                                                for ((op, label) in operations.withIndex()) {
+                                                    for ((fmt, precision) in formats.withIndex()) {
+                                                        if (stop) break@cases
+                                                        status = "${done+1}/$total · $name\n$label · $precision"
+                                                        val line = withContext(Dispatchers.IO) {
+                                                            Probe.test(name, op, fmt)
+                                                        }
+                                                        if (line.startsWith("PASS")) passed++
+                                                        if (line == "UNSUPPORTED") unsupported++
+                                                        report += "\n$label $precision $line"
+                                                        done++
+                                                    }
+                                                }
+                                            }
+                                            val state = if (done == total) "已完成" else "已停止"
+                                            status = "$state $done/$total · 通过 $passed · 不支持 $unsupported · 异常 ${done-passed-unsupported}"
+                                        } catch (e: LinkageError) {
+                                            status = "原生库调用失败 · ${e.message}"
+                                        } finally {
+                                            report += "\n$status"
+                                            busy = false
+                                        }
+                                    }
+                                }) { Text("开始测试") }
+                            }
+                            Text("每项仅交给一个加速器。小图耗时含驱动开销，不能代表视频生成速度。", color = muted)
+                        }
                         Panel("NNAPI 设备列表", data ?: "正在检测…") {
                             if (data == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button({ result = null; revision++ }, enabled = data != null) {
+                                Button({
+                                    result = null
+                                    selected = null
+                                    report = ""
+                                    status = "尚未测试"
+                                    revision++
+                                }, enabled = data != null && !busy) {
                                     Icon(Icons.Default.Refresh, null)
                                     Text("重新检测")
                                 }
                                 OutlinedButton({
-                                    val clip = ClipData.newPlainText("PhecdaFlow", "PhecdaFlow 0.1.0\n$device\n\n$data")
+                                    val clip = ClipData.newPlainText("PhecdaFlow", "PhecdaFlow 0.2.0\n$device\n\n$data\n\n$report")
                                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                                     if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "报告已复制", Toast.LENGTH_SHORT).show()
                                 }, enabled = data != null) { Text("复制报告") }
                             }
                         }
+                        if (report.isNotEmpty()) Panel("测试记录", report)
                         Panel("如何读报告", "Accelerator 表示驱动声明的专用加速器。FL 是 NNAPI 特性等级。设备列表无法确认视频模型能否在 NPU 上运行。\n\n若只看到 CPU，说明当前应用未通过 NNAPI 枚举到其他设备。")
                     }
                 }
