@@ -7,7 +7,8 @@ android {
     namespace = "io.villager1314.phecdaflow"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
-    ndkVersion = "27.2.12479018"
+    ndkVersion = "27.3.13750724"
+    providers.environmentVariable("PF_NDK_PATH").orNull?.let { ndkPath = it }
     defaultConfig {
         applicationId = "io.villager1314.phecdaflow"
         minSdk = 31
@@ -17,7 +18,7 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
     buildFeatures { compose = true }
-    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
+    externalNativeBuild { ndkBuild { path = file("src/main/cpp/Android.mk") } }
     System.getenv("PF_STORE")?.let { path ->
         val testKey = signingConfigs.create("testKey") {
             storeFile = file(path)

@@ -12,7 +12,16 @@
 
 ## 构建
 
-使用 JDK 17、Gradle 8.13、AGP 8.13.0、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018 和 CMake 3.22.1。
+使用 JDK 17、Gradle 8.13、AGP 8.13.0、Android SDK 36、Build Tools 36.0.0、NDK r27d（27.3.13750724）。使用 ndk-build，无需 CMake。
+
+默认使用 SDK 中的 NDK。独立安装时，设置环境变量 PF_NDK_PATH 指向含 source.properties 的 NDK 根目录。例如在 PowerShell 中执行：
+
+```powershell
+$env:PF_NDK_PATH = "D:\Tools\android-ndk-r27d"
+.\gradlew.bat :app:assembleDebug
+```
+
+Linux 或 macOS：
 
 ```sh
 ./gradlew :app:assembleDebug
