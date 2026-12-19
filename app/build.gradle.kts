@@ -1,0 +1,36 @@
+plugins {
+    id("com.android.application") version "8.9.2"
+    id("org.jetbrains.kotlin.android") version "2.1.20"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.1.20"
+}
+android {
+    namespace = "io.villager1314.phecdaflow"
+    compileSdk = 35
+    ndkVersion = "27.2.12479018"
+    defaultConfig {
+        applicationId = "io.villager1314.phecdaflow"
+        minSdk = 31
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0"
+        ndk { abiFilters += "arm64-v8a" }
+    }
+    buildFeatures { compose = true }
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
+    System.getenv("PF_STORE")?.let { path ->
+        val testKey = signingConfigs.create("testKey") {
+            storeFile = file(path)
+            storeType = "PKCS12"
+            storePassword = System.getenv("PF_PASSWORD")
+            keyAlias = System.getenv("PF_ALIAS")
+            keyPassword = System.getenv("PF_KEY_PASSWORD") ?: storePassword
+        }
+        buildTypes.getByName("debug").signingConfig = testKey
+    }
+}
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2025.04.01"))
+    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
+}
