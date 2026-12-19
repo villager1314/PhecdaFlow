@@ -12,7 +12,7 @@
 
 ## 构建
 
-使用 JDK 17、Gradle 8.11.1、Android SDK 35、NDK 27.2.12479018 和 CMake 3.22.1。
+使用 JDK 17、Gradle 8.13、AGP 8.13.0、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018 和 CMake 3.22.1。
 
 ```sh
 ./gradlew :app:assembleDebug

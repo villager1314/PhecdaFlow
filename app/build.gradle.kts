@@ -1,11 +1,12 @@
 plugins {
-    id("com.android.application") version "8.9.2"
+    id("com.android.application") version "8.13.0"
     id("org.jetbrains.kotlin.android") version "2.1.20"
     id("org.jetbrains.kotlin.plugin.compose") version "2.1.20"
 }
 android {
     namespace = "io.villager1314.phecdaflow"
-    compileSdk = 35
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
     ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "io.villager1314.phecdaflow"
