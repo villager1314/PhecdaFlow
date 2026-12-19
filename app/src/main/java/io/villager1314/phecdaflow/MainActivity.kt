@@ -84,6 +84,8 @@ private fun Dashboard() {
     var stop by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("尚未测试") }
     var report by remember { mutableStateOf("") }
+    var exporting by remember { mutableStateOf(false) }
+    var exportMessage by remember { mutableStateOf("") }
     val pages = listOf("概览" to Icons.Default.Home, "诊断" to Icons.Default.Info)
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val wide = maxWidth >= 720.dp
@@ -100,7 +102,7 @@ private fun Dashboard() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(androidx.compose.ui.res.stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
-                        Text("v0.2.0", color = muted)
+                        Text("v0.2.1", color = muted)
                     }
                     val data = result
                     if (page == 0) {
@@ -173,7 +175,6 @@ private fun Dashboard() {
                                         } catch (e: LinkageError) {
                                             status = "原生库调用失败 · ${e.message}"
                                         } finally {
-                                            report += "\n$status"
                                             busy = false
                                         }
                                     }
@@ -181,6 +182,7 @@ private fun Dashboard() {
                             }
                             Text("每项仅交给一个加速器。小图耗时含驱动开销，不能代表视频生成速度。", color = muted)
                         }
+                        val snapshot = "PhecdaFlow 0.2.1\n$device\n\n$data\n\n$status\n$report\n"
                         Panel("NNAPI 设备列表", data ?: "正在检测…") {
                             if (data == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -195,11 +197,40 @@ private fun Dashboard() {
                                     Text("重新检测")
                                 }
                                 OutlinedButton({
-                                    val clip = ClipData.newPlainText("PhecdaFlow", "PhecdaFlow 0.2.0\n$device\n\n$data\n\n$report")
+                                    val clip = ClipData.newPlainText("PhecdaFlow", snapshot)
                                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                                     if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "报告已复制", Toast.LENGTH_SHORT).show()
                                 }, enabled = data != null) { Text("复制报告") }
                             }
+                            Button(
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = data != null && !exporting,
+                                onClick = {
+                                    exporting = true
+                                    exportMessage = ""
+                                    scope.launch {
+                                        try {
+                                            val file = withContext(Dispatchers.IO) {
+                                                exportReport(context.contentResolver, snapshot)
+                                            }
+                                            exportMessage = "已保存至 $file"
+                                        } catch (e: kotlinx.coroutines.CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            exportMessage = "导出失败 · ${e.message ?: e.javaClass.simpleName}"
+                                        } finally {
+                                            exporting = false
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text(when {
+                                    exporting -> "正在保存…"
+                                    busy -> "导出当前进度到 Download"
+                                    else -> "导出诊断报告到 Download"
+                                })
+                            }
+                            if (exportMessage.isNotEmpty()) Text(exportMessage, color = muted)
                         }
                         if (report.isNotEmpty()) Panel("测试记录", report)
                         Panel("如何读报告", "Accelerator 表示驱动声明的专用加速器。FL 是 NNAPI 特性等级。设备列表无法确认视频模型能否在 NPU 上运行。\n\n若只看到 CPU，说明当前应用未通过 NNAPI 枚举到其他设备。")

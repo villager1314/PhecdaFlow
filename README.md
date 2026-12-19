@@ -1,12 +1,12 @@
 # 玑流 · PhecdaFlow
 
-面向天玑设备的离线视频生成实验项目。**0.2.0 支持 NNAPI 指定设备算子测试**，没有集成生成模型或厂商 SDK。代码独立编写，不依赖 Anima。
+面向天玑设备的离线视频生成实验项目。**0.2.1 支持 NNAPI 指定设备算子测试**，没有集成生成模型或厂商 SDK。代码独立编写，不依赖 Anima。
 
 ## 在平板上测试
 
 1. 在 Android 12 及以上 ARM64 设备启动应用，查看概览中的 SoC 和可用内存。
 2. 进入「诊断」，选择单个加速器或「全部」，点击「开始测试」。保持应用在前台，避免旋转屏幕。停止请求在当前测试项结束后生效。
-3. 测试完成后点击「复制报告」。报告包含设备、驱动、各项状态与计时，不含设备序列号。重新检测会清空结果。
+3. 点击「导出诊断报告到 Download」保存 UTF-8 文本，也可点击「复制报告」。测试中导出只包含点击时的进度和已有结果。报告包含设备、驱动、各项状态与计时，不含设备序列号。重新检测会清空结果。
 
 每个加速器分别运行 ADD、MUL、CONV_2D、FULLY_CONNECTED、BATCH_MATMUL、SOFTMAX、RESHAPE、TRANSPOSE 和 LOGISTIC，覆盖 FP32、FP16、带符号非对称 INT8。每图仅一个算子，输入有 16 个元素。卷积使用 1×1 卷积核。每次仅向 createForDevices 提交一个加速器，不包含 nnapi-reference。驱动内部调度不可见。
 
@@ -18,6 +18,8 @@
 应用无需 Root、网络或存储权限。
 
 ## 构建
+
+Debug 构建显式开启 debuggable。可使用 `adb shell run-as io.villager1314.phecdaflow id` 验证。Release 保持默认设置。
 
 使用 JDK 17、Gradle 8.13、AGP 8.13.0、Android SDK 36、Build Tools 36.0.0、NDK r27d（27.3.13750724）。使用 ndk-build，无需 CMake。
 

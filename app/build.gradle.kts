@@ -13,14 +13,15 @@ android {
         applicationId = "io.villager1314.phecdaflow"
         minSdk = 31
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
         ndk { abiFilters += "arm64-v8a" }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    buildTypes.getByName("debug") { isDebuggable = true }
     buildFeatures { compose = true }
     externalNativeBuild { ndkBuild { path = file("src/main/cpp/Android.mk") } }
     System.getenv("PF_STORE")?.let { path ->
